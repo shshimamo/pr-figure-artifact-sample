@@ -1,0 +1,102 @@
+name: Publish HTML
+run-name: "Publish HTML (PR #${{ inputs.pr || github.event.pull_request.number }})"
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: PR番号
+        required: true
+        type: number
+      html:
+        description: HTMLをgzip + base64した文字列
+        required: true
+        type: string
+  pull_request:
+    types: [closed]
+
+permissions:
+  actions: write # Artifactの削除
+  pull-requests: write # PRコメント
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  publish:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged
+    runs-on: ubuntu-latest
+    # 待機中の実行は新しい実行に置き換わる。どの実行が残ってもよいように、イベントではなくPRの状態で分岐する
+    concurrency:
+      group: publish-html-${{ inputs.pr || github.event.pull_request.number }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR: ${{ inputs.pr || github.event.pull_request.number }}
+      FILE: figure-pr-${{ inputs.pr || github.event.pull_request.number }}.html
+      MARKER: "<!-- publish-html -->"
+    steps:
+      - name: PRの状態と既存コメントを取得
+        id: pr
+        run: |
+          [[ "$PR" =~ ^[1-9][0-9]*$ ]]
+          merged=$(gh api "repos/$GH_REPO/pulls/$PR" --jq .merged)
+          comment_id=$(gh api --paginate "repos/$GH_REPO/issues/$PR/comments" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith(env.MARKER))) | .id' | sed -n 1p)
+          echo "merged=$merged" >> "$GITHUB_OUTPUT"
+          echo "comment_id=$comment_id" >> "$GITHUB_OUTPUT"
+
+      # envに入れるとログに出るため、イベントのファイルから直接読む
+      - name: HTMLを復元
+        if: steps.pr.outputs.merged == 'false'
+        run: |
+          jq -r .inputs.html "$GITHUB_EVENT_PATH" | base64 -d | gunzip > "$FILE"
+          test -s "$FILE"
+
+      - name: アップロード
+        id: upload
+        if: steps.pr.outputs.merged == 'false'
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ env.FILE }} # archive: false ではファイル名がArtifact名になる
+          archive: false
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: コメントのリンクを差し替え
+        if: steps.pr.outputs.merged == 'false'
+        env:
+          COMMENT_ID: ${{ steps.pr.outputs.comment_id }}
+          URL: ${{ steps.upload.outputs.artifact-url }}
+        run: |
+          body="$MARKER
+          ### 📊 図
+          [図を開く]($URL)（30日で期限切れ、マージ時に削除）"
+          if [[ -n "$COMMENT_ID" ]]; then
+            gh api -X PATCH "repos/$GH_REPO/issues/comments/$COMMENT_ID" -f body="$body" --silent
+          else
+            gh api -X POST "repos/$GH_REPO/issues/$PR/comments" -f body="$body" --silent
+          fi
+
+      # マージ済みならKEEP_IDが空になり、全部削除する
+      - name: 古いArtifactを削除
+        env:
+          KEEP_ID: ${{ steps.upload.outputs.artifact-id }}
+        run: |
+          ids=$(gh api --paginate "repos/$GH_REPO/actions/artifacts?name=$FILE&per_page=100" \
+            --jq '.artifacts[] | select(.expired == false and (.id | tostring) != env.KEEP_ID) | .id')
+          for id in $ids; do
+            gh api -X DELETE "repos/$GH_REPO/actions/artifacts/$id"
+            echo "deleted: $id"
+          done
+
+      - name: コメントを削除済みに更新
+        if: steps.pr.outputs.merged == 'true' && steps.pr.outputs.comment_id != ''
+        env:
+          COMMENT_ID: ${{ steps.pr.outputs.comment_id }}
+        run: |
+          body="$MARKER
+          ### 📊 図
+          マージ済みのため削除"
+          gh api -X PATCH "repos/$GH_REPO/issues/comments/$COMMENT_ID" -f body="$body" --silent
