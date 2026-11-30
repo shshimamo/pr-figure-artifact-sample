@@ -32,7 +32,3 @@ gh workflow run publish-html.yml -f number=<PRまたはIssueの番号> -f html="
 - Artifactを見るにはGitHubへのログインが必要。privateリポジトリではread権限も必要
 - 共有するのはPR・IssueのコメントにあるURL。開いた後に転送される長いURLは、期限内ならログインなしでも見られるため共有しない
 - PRのクローズ時の削除には `pull_request_target` を使う。書き込み権限を持つため、このworkflowでPRのコードをcheckout・実行しない
-
-## ライセンス表示
-
-スキルの「図の作り方」は [figure-docs](https://github.com/u-ichi/agent-plugins/tree/main/plugins/figure-docs)（MIT License, Copyright (c) 2026 u-ichi）を元にしている。[ライセンス全文](.claude/skills/publish-figure/LICENSES/figure-docs.txt)

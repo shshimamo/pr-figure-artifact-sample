@@ -67,4 +67,4 @@ description: PRやIssueの図をHTMLで作り、GitHub ActionsのArtifactに置�
 
 ---
 
-「図の作り方」は [figure-docs](https://github.com/u-ichi/agent-plugins/tree/main/plugins/figure-docs)（MIT License, Copyright (c) 2026 u-ichi）を元に書き直したもの。ライセンスは `LICENSES/figure-docs.txt` を参照。
+「図の作り方」はfigure-docsを元にした。詳細は `LICENSES/figure-docs.txt` を参照。
