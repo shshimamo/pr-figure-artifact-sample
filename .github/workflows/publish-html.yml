@@ -1,11 +1,11 @@
 name: Publish HTML
-run-name: "Publish HTML (PR #${{ inputs.pr || github.event.pull_request.number }})"
+run-name: "Publish HTML (#${{ inputs.number || github.event.pull_request.number || github.event.issue.number }})"
 
 on:
   workflow_dispatch:
     inputs:
-      pr:
-        description: PR番号
+      number:
+        description: PRまたはIssueの番号
         required: true
         type: number
       html:
@@ -15,9 +15,12 @@ on:
   # pull_request はコンフリクト中のPRで動かないため。書き込み権限を持つので、PRのコードをcheckout・実行しないこと
   pull_request_target:
     types: [closed]
+  issues:
+    types: [closed]
 
 permissions:
   actions: write # Artifactの削除
+  issues: write # Issueコメント
   pull-requests: write # PRコメント
 
 defaults:
@@ -27,21 +30,21 @@ defaults:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    # 待機中の実行は新しい実行に置き換わる。どの実行が残ってもよいように、イベントではなくPRの状態で分岐する
+    # 待機中の実行は新しい実行に置き換わる。どの実行が残ってもよいように、イベントではなくPR・Issueの状態で分岐する
     concurrency:
-      group: publish-html-${{ inputs.pr || github.event.pull_request.number }}
+      group: publish-html-${{ inputs.number || github.event.pull_request.number || github.event.issue.number }}
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      PR: ${{ inputs.pr || github.event.pull_request.number }}
-      FILE: figure-pr-${{ inputs.pr || github.event.pull_request.number }}.html
+      NUMBER: ${{ inputs.number || github.event.pull_request.number || github.event.issue.number }}
+      FILE: figure-${{ inputs.number || github.event.pull_request.number || github.event.issue.number }}.html
       MARKER: "<!-- publish-html -->"
     steps:
-      - name: PRの状態と既存コメントを取得
-        id: pr
+      - name: PR・Issueの状態と既存コメントを取得
+        id: target
         run: |
-          [[ "$PR" =~ ^[1-9][0-9]*$ ]]
-          state=$(gh api "repos/$GH_REPO/pulls/$PR" --jq .state)
+          [[ "$NUMBER" =~ ^[1-9][0-9]*$ ]]
+          state=$(gh api "repos/$GH_REPO/issues/$NUMBER" --jq .state)
           if [[ "$state" == closed ]]; then
             mode=cleanup
           elif [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
@@ -49,21 +52,21 @@ jobs:
           else
             mode=skip # close後、実行までに再オープンされた
           fi
-          comment_id=$(gh api --paginate "repos/$GH_REPO/issues/$PR/comments" \
+          comment_id=$(gh api --paginate "repos/$GH_REPO/issues/$NUMBER/comments" \
             --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith(env.MARKER))) | .id' | sed -n 1p)
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
           echo "comment_id=$comment_id" >> "$GITHUB_OUTPUT"
 
       # envに入れるとログに出るため、イベントのファイルから直接読む
       - name: HTMLを復元
-        if: steps.pr.outputs.mode == 'publish'
+        if: steps.target.outputs.mode == 'publish'
         run: |
           jq -r .inputs.html "$GITHUB_EVENT_PATH" | base64 -d | gunzip > "$FILE"
           test -s "$FILE"
 
       - name: アップロード
         id: upload
-        if: steps.pr.outputs.mode == 'publish'
+        if: steps.target.outputs.mode == 'publish'
         uses: actions/upload-artifact@v7
         with:
           path: ${{ env.FILE }} # archive: false ではファイル名がArtifact名になる
@@ -72,23 +75,23 @@ jobs:
           if-no-files-found: error
 
       - name: コメントのリンクを差し替え
-        if: steps.pr.outputs.mode == 'publish'
+        if: steps.target.outputs.mode == 'publish'
         env:
-          COMMENT_ID: ${{ steps.pr.outputs.comment_id }}
+          COMMENT_ID: ${{ steps.target.outputs.comment_id }}
           URL: ${{ steps.upload.outputs.artifact-url }}
         run: |
           body="$MARKER
           ### 📊 図
-          [図を開く]($URL)（30日で期限切れ、クローズ・マージ時に削除）"
+          [図を開く]($URL)（30日で期限切れ、クローズ時に削除）"
           if [[ -n "$COMMENT_ID" ]]; then
             gh api -X PATCH "repos/$GH_REPO/issues/comments/$COMMENT_ID" -f body="$body" --silent
           else
-            gh api -X POST "repos/$GH_REPO/issues/$PR/comments" -f body="$body" --silent
+            gh api -X POST "repos/$GH_REPO/issues/$NUMBER/comments" -f body="$body" --silent
           fi
 
       # クローズ済みならKEEP_IDが空になり、全部削除する
       - name: 古いArtifactを削除
-        if: steps.pr.outputs.mode != 'skip'
+        if: steps.target.outputs.mode != 'skip'
         env:
           KEEP_ID: ${{ steps.upload.outputs.artifact-id }}
         run: |
