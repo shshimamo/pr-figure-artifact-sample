@@ -98,13 +98,3 @@ jobs:
             gh api -X DELETE "repos/$GH_REPO/actions/artifacts/$id"
             echo "deleted: $id"
           done
-
-      - name: コメントを削除済みに更新
-        if: steps.pr.outputs.mode == 'cleanup' && steps.pr.outputs.comment_id != ''
-        env:
-          COMMENT_ID: ${{ steps.pr.outputs.comment_id }}
-        run: |
-          body="$MARKER
-          ### 📊 図
-          クローズ済みのため削除"
-          gh api -X PATCH "repos/$GH_REPO/issues/comments/$COMMENT_ID" -f body="$body" --silent
