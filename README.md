@@ -6,9 +6,13 @@ AIが作ったHTMLの図をGitHub ActionsのArtifact（zipなし）に置き、P
 
 ## 使い方
 
-Claude Codeで `/publish-figure <PRまたはIssueの番号>` を実行する。更新時も同じ。
+このリポジトリでClaude Codeを開き、`/publish-figure <PRまたはIssueの番号>` を実行する。更新時も同じ。
 
-手元のHTMLを直接送る場合（`figure` 以外のHTMLも可）:
+- [GitHub CLI](https://cli.github.com/)（`gh`）でのログインと、リポジトリへの書き込み権限が必要
+- 手順と図の作り方は [publish-figureスキル](.claude/skills/publish-figure/SKILL.md) にある。ほかのスキルは不要
+- 作ったHTMLは `.figures/` に保存する（Gitの管理対象外）
+
+手元のHTMLを直接送る場合:
 
 ```sh
 gh workflow run publish-html.yml -f number=<PRまたはIssueの番号> -f html="$(gzip -9c figure.html | base64 | tr -d '\n')"
@@ -28,3 +32,7 @@ gh workflow run publish-html.yml -f number=<PRまたはIssueの番号> -f html="
 - Artifactを見るにはGitHubへのログインが必要。privateリポジトリではread権限も必要
 - 共有するのはPR・IssueのコメントにあるURL。開いた後に転送される長いURLは、期限内ならログインなしでも見られるため共有しない
 - PRのクローズ時の削除には `pull_request_target` を使う。書き込み権限を持つため、このworkflowでPRのコードをcheckout・実行しない
+
+## ライセンス表示
+
+スキルの「図の作り方」は [figure-docs](https://github.com/u-ichi/agent-plugins/tree/main/plugins/figure-docs)（MIT License, Copyright (c) 2026 u-ichi）を元にしている。[ライセンス全文](.claude/skills/publish-figure/LICENSES/figure-docs.txt)
