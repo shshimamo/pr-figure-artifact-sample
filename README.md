@@ -36,10 +36,11 @@ python3 plugins/publish-figure/scripts/publish.py <owner/repo> <PRまたはIssue
 |---|---|
 | 送信前（`publish.py`） | ルール、AIの順にチェックする。問題が見つかったとき、またはチェックできないとき（AIのエラーや時間切れを含む）は送らない |
 | Claude Codeのhook | `publish.py` を使わず、`gh workflow run` などで直接送るコマンドを止める |
-| アップロード前（Actions） | デフォルトブランチのコードとルールで、もう一度チェックする（AIは使わない）。問題があれば公開せず、今ある図とリンクを残す |
+| アップロード前（Actions） | workflowのstepで、もう一度チェックする（AIと `check.py` は使わない）。ルールは、デフォルトブランチの `.github/gitleaks.toml` を使う。問題があれば公開せず、今ある図とリンクを残す |
 
 - トークンやAPIキーは、gitleaksの標準ルールで調べる
-- メールアドレス、電話番号、郵便番号は、[gitleaks.toml](plugins/publish-figure/scripts/gitleaks.toml) のルールで調べる。ルールの追加や除外もこのファイルで行う
+- メールアドレス、電話番号、郵便番号は、[gitleaks.toml](plugins/publish-figure/scripts/gitleaks.toml) のルールで調べる。ルールの追加や除外もこのファイルで行い、Actions用の [.github/gitleaks.toml](.github/gitleaks.toml) も同じ内容にする
+- HTMLの変換方法を変えるときは、`check.py` と `publish-html.yml` の両方を直す
 - 氏名や社内情報などは、送信前にAI（`claude -p`）で調べる。HTMLはClaudeに送られ、利用量もかかる
 - 画像など、中の文字を調べられない埋め込みはエラーにする
 - 見つけた値は表示せず、ルール名（AIの場合は種類）と場所だけを表示する

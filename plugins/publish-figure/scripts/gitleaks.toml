@@ -1,4 +1,5 @@
 # トークンやAPIキーは標準ルールで、個人情報は下のルールで見つける。
+# 送信前用（plugins/publish-figure/scripts/）とActions用（.github/）を同じ内容にする。
 # ルールの追加、除外の設定はこのファイルで行う。実在の氏名や社内情報は書かない。
 # 正規表現はGoの形式（先読み・後読みは使えない）。
 title = "publish-figure"

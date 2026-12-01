@@ -18,7 +18,11 @@ from pathlib import Path
 GITLEAKS_VERSION = "8.30.1"
 GITLEAKS_CONFIG = Path(__file__).resolve().with_name("gitleaks.toml")
 LEAKS_FOUND = 10  # gitleaksのエラー（1）と区別する
+# gitleaksは、先頭などの文字からPDFやZIPだと判断すると、中身を調べない。
+# 調べるときだけ先頭に空白を入れ、判断に使う文字の位置をずらす
+PADDING = " " * 40_000
 
+# 下のタグの一覧やHTMLの変換方法を変えるときは、publish-html.ymlも直す
 # 途中にあっても、前後の文字をつなげるタグ
 INLINE_TAGS = set("a b code em font i mark s small span strong sub sup tspan u wbr".split())
 # 中の文字を調べられないタグ
@@ -100,7 +104,7 @@ def scan(text):
             "--report-format", "json",
             "--report-path", "-",  # 結果をファイルに保存せず、標準出力で受け取る
         ],
-        text,
+        PADDING + text,
     )
     # 0は問題なし、LEAKS_FOUNDは検出。それ以外はチェックできていない
     if result.returncode not in (0, LEAKS_FOUND):

@@ -1,0 +1,36 @@
+# トークンやAPIキーは標準ルールで、個人情報は下のルールで見つける。
+# 送信前用（plugins/publish-figure/scripts/）とActions用（.github/）を同じ内容にする。
+# ルールの追加、除外の設定はこのファイルで行う。実在の氏名や社内情報は書かない。
+# 正規表現はGoの形式（先読み・後読みは使えない）。
+title = "publish-figure"
+
+[extend]
+useDefault = true
+# 使わない標準ルールのID
+disabledRules = []
+
+[[rules]]
+id = "email"
+description = "メールアドレス"
+regex = '''(?i)[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}'''
+
+[[rules.allowlists]]
+description = "説明用のドメイン"
+regexTarget = "match"
+regexes = ['''(?i)@(?:[a-z0-9-]+\.)*example\.(?:com|net|org)$''']
+
+[[rules]]
+id = "phone-jp"
+description = "日本の電話番号"
+regex = '''(?:\b0\d{1,4}-\d{1,4}-\d{3,4}\b|\b0[5789]0\d{8}\b|\+81[- ]?\d{1,4}[- ]?\d{1,4}[- ]?\d{3,4}\b)'''
+
+[[rules]]
+id = "postal-code-jp"
+description = "日本の郵便番号"
+regex = '''〒\s*\d{3}-?\d{4}'''
+
+# 社内独自のトークンを追加する例
+# [[rules]]
+# id = "internal-token"
+# description = "社内のトークン"
+# regex = '''\bacme_[A-Za-z0-9]{32}\b'''
