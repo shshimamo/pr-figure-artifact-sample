@@ -20,6 +20,7 @@ on:
 
 permissions:
   actions: write # Artifactの削除
+  contents: read # チェック用のコードとルールの取得
   issues: write # Issueコメント
   pull-requests: write # PRコメント
 
@@ -57,12 +58,37 @@ jobs:
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
           echo "comment_id=$comment_id" >> "$GITHUB_OUTPUT"
 
+      # 送信時に別のブランチが指定されても、デフォルトブランチのコードとルールでチェックする
+      - name: チェック用のコードとルールを取得
+        if: steps.target.outputs.mode == 'publish'
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: gitleaksを用意
+        if: steps.target.outputs.mode == 'publish'
+        env:
+          VERSION: 8.30.1 # check.pyのGITLEAKS_VERSIONと合わせる
+          SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          archive="$RUNNER_TEMP/gitleaks.tar.gz"
+          curl -fsSL -o "$archive" "https://github.com/gitleaks/gitleaks/releases/download/v$VERSION/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "$SHA256  $archive" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/gitleaks"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/gitleaks" gitleaks
+          echo "$RUNNER_TEMP/gitleaks" >> "$GITHUB_PATH"
+
       # envに入れるとログに出るため、イベントのファイルから直接読む
       - name: HTMLを復元
         if: steps.target.outputs.mode == 'publish'
         run: |
           jq -r .inputs.html "$GITHUB_EVENT_PATH" | base64 -d | gunzip > "$FILE"
           test -s "$FILE"
+
+      - name: 機密情報をチェック
+        if: steps.target.outputs.mode == 'publish'
+        run: python3 plugins/publish-figure/scripts/check.py "$FILE"
 
       - name: アップロード
         id: upload
