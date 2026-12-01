@@ -22,7 +22,7 @@ gh workflow run publish-html.yml -f number=<PRまたはIssueの番号> -f html="
 
 | タイミング | 処理 |
 |---|---|
-| 作成・更新 | アップロード（期限30日）→ コメントのリンクを差し替え → 古いArtifactを削除 |
+| 作成・更新 | アップロード（期限7日）→ コメントのリンクを差し替え → 古いArtifactを削除 |
 | クローズ（PRのマージを含む） | そのPR・IssueのArtifactをすべて削除（コメントとリンクはそのまま残す） |
 | 再オープン | 何もしない（必要なら図を送り直す） |
 
@@ -31,4 +31,8 @@ gh workflow run publish-html.yml -f number=<PRまたはIssueの番号> -f html="
 - 入力は全体で65,535文字まで（圧縮・base64後）
 - Artifactを見るにはGitHubへのログインが必要。privateリポジトリではread権限も必要
 - 共有するのはPR・IssueのコメントにあるURL。開いた後に転送される長いURLは、期限内ならログインなしでも見られるため共有しない
-- PRのクローズ時の削除には `pull_request_target` を使う。書き込み権限を持つため、このworkflowでPRのコードをcheckout・実行しない
+- 次の場合などは、クローズ時に削除されず、期限切れ（最長7日）で消える
+  - コンフリクトしたままPRを閉じた（workflowが起動しない）
+  - forkからのPRを閉じた（原則、トークンが読み取り専用のため削除できない）
+  - 別のworkflowが `GITHUB_TOKEN` でPR・Issueを閉じた、またはPRをマージした（workflowが起動しない）
+- 強い権限で動く `pull_request_target` は使わない
