@@ -8,10 +8,7 @@ AIが作ったHTMLの図をGitHub ActionsのArtifact（zipなし）に置き、P
 
 1. [GitHub CLI](https://cli.github.com/)（`gh`）でログインする。リポジトリへの書き込み権限が必要
 2. Python 3.9以上と、[gitleaks v8.30.1](https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1) をインストールする。Claude Codeは2.1.295以上を使う（hookのエラー時にも止めるため）
-3. 氏名リストを、次の2か所に同じ内容で登録する（1行に1人、フルネーム。リポジトリには置かない）
-   - 手元: `~/.config/publish-figure/names.txt`
-   - GitHub: リポジトリのActions Secret `PUBLISH_FIGURE_NAMES`
-4. プラグインを入れる。ユーザー全体で有効になり、どのフォルダで開いてもhookが動く
+3. プラグインを入れる。ユーザー全体で有効になり、どのフォルダで開いてもhookが動く
 
    ```sh
    claude plugin marketplace add shshimamo/pr-figure-artifact-sample
@@ -37,19 +34,19 @@ python3 plugins/publish-figure/scripts/publish.py <owner/repo> <PRまたはIssue
 
 | 段階 | 内容 |
 |---|---|
-| 送信前（`publish.py`） | 問題が見つかったとき、またはチェックできないときは送らない |
+| 送信前（`publish.py`） | ルール、AIの順にチェックする。問題が見つかったとき、またはチェックできないとき（AIのエラーや時間切れを含む）は送らない |
 | Claude Codeのhook | `publish.py` を使わず、`gh workflow run` などで直接送るコマンドを止める |
-| アップロード前（Actions） | デフォルトブランチのコードとルールで、もう一度チェックする。問題があれば公開せず、今ある図とリンクを残す |
+| アップロード前（Actions） | デフォルトブランチのコードとルールで、もう一度チェックする（AIは使わない）。問題があれば公開せず、今ある図とリンクを残す |
 
 - トークンやAPIキーは、gitleaksの標準ルールで調べる
 - メールアドレス、電話番号、郵便番号は、[gitleaks.toml](plugins/publish-figure/scripts/gitleaks.toml) のルールで調べる。ルールの追加や除外もこのファイルで行う
-- 氏名は、登録したものだけを調べる。空白、全角・半角、大文字・小文字の違いは区別しない
+- 氏名や社内情報などは、送信前にAI（`claude -p`）で調べる。HTMLはClaudeに送られ、利用量もかかる
 - 画像など、中の文字を調べられない埋め込みはエラーにする
-- 見つけた値は表示せず、ルール名と場所だけを表示する
+- 見つけた値は表示せず、ルール名（AIの場合は種類）と場所だけを表示する
 
 主にうっかり漏らすのを防ぐための仕組みで、次のものは防げない。
 
-- 登録していない氏名や、ルールにない情報。送る前に人が確認する
+- AIが見落とした氏名や社内情報。送る前に人も確認する
 - JSで組み立てた文字など、わざと隠したもの
 - ターミナルや、hookで見つけられない書き方での直接送信。公開はActionsで止められても、HTMLはGitHubに届いている
 - 書き込み権限がある人が、チェックを外したworkflowを別のブランチで実行すること

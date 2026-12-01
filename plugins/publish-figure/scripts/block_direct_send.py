@@ -1,12 +1,12 @@
-"""publish.py を使わずに図を送るコマンドを止める PreToolUse hook。
-
-うっかり防止用。コマンドの書き方を変えれば避けられる。
-"""
+"""図を直接送るコマンドを止め、publish.pyの使い方を案内するhook。"""
 import json
 import re
 import sys
 from pathlib import Path
 
+# 止めるコマンド（文字だけで判断するため、workflowのIDを使う場合などは止められない）
+# - gh workflow run publish-html.yml（名前の "Publish HTML" でも同じ）
+# - gh api .../publish-html.yml/dispatches
 DIRECT_SEND = re.compile(
     r"workflow\s+run\b.*publish[-\s]html|publish-html(\.yml)?/dispatches",
     re.IGNORECASE | re.DOTALL,

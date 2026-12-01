@@ -88,8 +88,6 @@ jobs:
 
       - name: 機密情報をチェック
         if: steps.target.outputs.mode == 'publish'
-        env:
-          PUBLISH_FIGURE_NAMES: ${{ secrets.PUBLISH_FIGURE_NAMES }}
         run: python3 plugins/publish-figure/scripts/check.py "$FILE"
 
       - name: アップロード

@@ -18,8 +18,6 @@ from pathlib import Path
 GITLEAKS_VERSION = "8.30.1"
 GITLEAKS_CONFIG = Path(__file__).resolve().with_name("gitleaks.toml")
 LEAKS_FOUND = 10  # gitleaksのエラー（1）と区別する
-NAMES_ENV = "PUBLISH_FIGURE_NAMES"
-NAMES_FILE = Path.home() / ".config/publish-figure/names.txt"
 
 # 途中にあっても、前後の文字をつなげるタグ
 INLINE_TAGS = set("a b code em font i mark s small span strong sub sup tspan u wbr".split())
@@ -29,10 +27,12 @@ DATA_URI = re.compile(r"data:\s*[a-z]+/", re.IGNORECASE)
 
 
 class CheckError(Exception):
-    """チェックできない。メッセージにHTMLの中身や氏名を入れないこと。"""
+    """チェックできない。メッセージにHTMLの中身を入れないこと。"""
 
 
 class TextExtractor(HTMLParser):
+    """HTMLから文字を取り出し、画像などのタグも記録する。"""
+
     def __init__(self):
         super().__init__()
         self.parts = []
@@ -41,6 +41,7 @@ class TextExtractor(HTMLParser):
     def handle_starttag(self, tag, attrs):
         if tag in EMBED_TAGS:
             self.embeds.add(tag)
+        # <p>などは改行で区切り、<b>などは前後の文字をつなげる
         if tag not in INLINE_TAGS:
             self.parts.append("\n")
 
@@ -58,29 +59,8 @@ def normalize(text):
     return "".join(c for c in text if unicodedata.category(c) != "Cf")
 
 
-def compact(text):
-    """氏名を比べるため、空白と大文字・小文字の違いもなくす。"""
-    return re.sub(r"\s+", "", normalize(text)).casefold()
-
-
-def load_names():
-    if NAMES_ENV in os.environ:
-        text = os.environ[NAMES_ENV]
-    else:
-        try:
-            text = NAMES_FILE.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
-            raise CheckError(f"氏名リストを読めない: {NAMES_FILE}") from None
-    lines = (line.strip() for line in text.splitlines())
-    names = {compact(line) for line in lines if line and not line.startswith("#")}
-    if not names:
-        raise CheckError("氏名リストが空")
-    if any(len(name) < 2 for name in names):
-        raise CheckError("氏名リストに1文字以下の名前がある。フルネームで登録する")
-    return names
-
-
 def run_gitleaks(args, text=""):
+    """gitleaksを実行する。textはファイルに保存せず、標準入力で渡す。"""
     try:
         # 空のフォルダで実行し、.gitleaksignoreや環境変数の影響を受けないようにする
         with tempfile.TemporaryDirectory() as cwd:
@@ -112,16 +92,17 @@ def scan(text):
             "stdin",
             "--config", str(GITLEAKS_CONFIG),
             "--exit-code", str(LEAKS_FOUND),
-            "--ignore-gitleaks-allow",
-            "--max-decode-depth", "3",
-            "--redact=100",
+            "--ignore-gitleaks-allow",  # HTMLに「gitleaks:allow」と書かれていても調べる
+            "--max-decode-depth", "3",  # base64などを元に戻して調べる（3回まで）
+            "--redact=100",  # 見つけた値を隠す
             "--no-banner",
             "--log-level", "error",
             "--report-format", "json",
-            "--report-path", "-",
+            "--report-path", "-",  # 結果をファイルに保存せず、標準出力で受け取る
         ],
         text,
     )
+    # 0は問題なし、LEAKS_FOUNDは検出。それ以外はチェックできていない
     if result.returncode not in (0, LEAKS_FOUND):
         raise CheckError(f"gitleaksがエラーになった（終了コード {result.returncode}）")
     try:
@@ -135,6 +116,7 @@ def scan(text):
 
 def check(data):
     """見つかった問題の一覧を返す。調べられないときはCheckErrorを出す。"""
+    # 1. HTMLを読めるか確認する
     try:
         source = data.decode("utf-8")
     except UnicodeDecodeError:
@@ -142,40 +124,42 @@ def check(data):
     if not source.strip():
         raise CheckError("HTMLが空")
 
-    names = load_names()
+    # 2. gitleaksのバージョンを確認する
     check_gitleaks_version()
 
+    # 3. gitleaksで見つけやすいように、HTMLを変換する
+    #    decoded: 「&#64;」を「@」に戻すなど、書き方をそろえたHTML
+    #    text: タグを除いた文字（タグで分かれたメールアドレスなどを見つけるため）
     parser = TextExtractor()
     parser.feed(source)
     parser.close()
     decoded = normalize(unescape(source))
     text = normalize("".join(parser.parts))
 
+    # 4. 画像など、中の文字を調べられないものを探す
     problems = [f"中を調べられないタグ: <{tag}>" for tag in sorted(parser.embeds)]
     if DATA_URI.search(decoded):
         problems.append("中を調べられない埋め込みデータ: data:")
 
-    found = set()
+    # 5. 元のHTMLと変換した2種類を、gitleaksで調べる
+    found = set()  # 見つかったルールID
     for label, view in (("元のHTML", source), ("変換したHTML", decoded), ("取り出した文字", text)):
         # 同じルールは、最初に見つかった変換結果だけを表示する
         findings = [f for f in scan(view) if f[0] not in found]
         found.update(rule for rule, _ in findings)
         problems += [f"{rule}: {label}の{line}行目" for rule, line in sorted(set(findings))]
-
-    searchable = (compact(decoded), compact(text))
-    if any(name in view for name in names for view in searchable):
-        problems.append("登録した氏名")
     return problems
 
 
 def check_or_exit(data):
+    """問題があるとき、または調べられないときは、ここで処理を終える。"""
     try:
         problems = check(data)
     except CheckError as e:
         sys.exit(f"チェックできないため中止: {e}")
     if problems:
         sys.exit("機密情報の可能性があるため中止:\n" + "\n".join(f"- {p}" for p in problems))
-    print("チェックOK")
+    print("ルールのチェックOK")
 
 
 if __name__ == "__main__":
