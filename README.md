@@ -7,7 +7,7 @@ AIが作ったHTMLの図をGitHub ActionsのArtifact（zipなし）に置き、P
 ## 準備
 
 1. [GitHub CLI](https://cli.github.com/)（`gh`）でログインする。リポジトリへの書き込み権限が必要
-2. Python 3.9以上と、[gitleaks v8.30.1](https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1) をインストールする。Claude Codeは2.1.295以上を使う（hookのエラー時にも止めるため）
+2. Python 3.9以上と、[gitleaks](https://github.com/gitleaks/gitleaks) 8.30.1以上、9.0.0未満（Macなら `brew install gitleaks`）をインストールする。Actionsでは8.30.1を使う。Claude Codeは2.1.295以上を使う（hookのエラー時にも止めるため）
 3. プラグインを入れる。ユーザー全体で有効になり、どのフォルダで開いてもhookが動く
 
    ```sh
