@@ -15,19 +15,21 @@ description: PRやIssueの図をHTMLで作り、GitHub ActionsのArtifactに置�
    - ClaudeのArtifactツールでの公開、PR・Issue本文の編集はしない
    - 保存先: リポジトリ直下の `.figures/<番号>.html`（更新時は上書き。Gitの管理対象外）
    - `<!doctype html>` と `<meta charset="utf-8">` から始まる完全なHTMLにする
-   - CSS・JS・画像はすべて1ファイルに埋め込み、外部ファイルを読み込まない
-   - 秘密情報を入れない
-3. サイズを確認する。60,000文字を超えたら、送らずにHTMLを小さくする（workflowの入力は全体で65,535文字まで）
+   - CSS・JSはすべて1ファイルに埋め込み、外部ファイルを読み込まない
+   - 画像は埋め込まない（中の文字をチェックできないため）
+   - トークン、APIキー、個人情報（氏名、メールアドレスなど）、社内の秘密情報を入れない
+3. HTMLの保存先をユーザーに伝え、登録していない氏名や社内情報がないか、中身を確認してもらう。**了承されるまで送らない**。確認後にHTMLを変えたら、もう一度確認してもらう
+4. 次のコマンドで、チェックしてから送る。更新時も同じコマンドを使う（リンクの差し替えと古いArtifactの削除はworkflowが行う）
 
    ```sh
-   gzip -9c <HTMLファイル> | base64 | tr -d '\n' | wc -c
+   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/publish.py" <owner/repo> <番号> <HTMLファイル>
    ```
 
-4. 送信する。更新時も同じコマンドを使う（リンクの差し替えと古いArtifactの削除はworkflowが行う）
-
-   ```sh
-   gh workflow run publish-html.yml -f number=<番号> -f html="$(gzip -9c <HTMLファイル> | base64 | tr -d '\n')"
-   ```
+   - `<owner/repo>` は、図を付けるPR・Issueがあるリポジトリ
+   - 必ず `publish.py` を使い、`gh workflow run` や `gh api` などで直接送らない
+   - 機密情報が見つかったら、HTMLから取り除き、手順3からやり直す。見つかった値は返信に書かない。誤検知だと思っても、ルールや氏名リストを変えずにユーザーに相談する
+   - チェックできないときは、送らずに理由を伝える
+   - サイズが大きくて送れないときは、HTMLを小さくし、手順3からやり直す
 
 5. `gh run list --workflow publish-html.yml --event workflow_dispatch --limit 5` で、タイトルの番号と開始時刻から今回の実行を探し、`gh run watch <run ID> --exit-status` で完了を待つ
 6. 返信は、図の要点1〜2行とPRまたはIssueのURLだけにする。失敗したら `gh run view <run ID> --log-failed` で原因を確認して伝える

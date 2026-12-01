@@ -1,0 +1,11 @@
+{
+  "name": "pr-figure-artifact-sample",
+  "owner": { "name": "shshimamo" },
+  "plugins": [
+    {
+      "name": "publish-figure",
+      "source": "./plugins/publish-figure",
+      "description": "機密情報をチェックしてから、PRやIssueに図を貼る"
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "name": "publish-figure",
+  "description": "機密情報をチェックしてから、PRやIssueに図を貼る",
+  "author": { "name": "shshimamo" }
+}

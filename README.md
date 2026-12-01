@@ -4,25 +4,63 @@ AIが作ったHTMLの図をGitHub ActionsのArtifact（zipなし）に置き、P
 
 参考: [PR の概要や動作確認結果を HTML で共有するのに、zip 不要の GitHub Actions Artifact がちょうどよかった](https://zenn.dev/she_techblog/articles/github-actions-artifact-no-zip)
 
+## 準備
+
+1. [GitHub CLI](https://cli.github.com/)（`gh`）でログインする。リポジトリへの書き込み権限が必要
+2. Python 3.9以上と、[gitleaks v8.30.1](https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1) をインストールする。Claude Codeは2.1.295以上を使う（hookのエラー時にも止めるため）
+3. 氏名リストを、次の2か所に同じ内容で登録する（1行に1人、フルネーム。リポジトリには置かない）
+   - 手元: `~/.config/publish-figure/names.txt`
+   - GitHub: リポジトリのActions Secret `PUBLISH_FIGURE_NAMES`
+4. プラグインを入れる。ユーザー全体で有効になり、どのフォルダで開いてもhookが動く
+
+   ```sh
+   claude plugin marketplace add shshimamo/pr-figure-artifact-sample
+   claude plugin install publish-figure@pr-figure-artifact-sample --scope user
+   ```
+
+hookは、Claude Codeが `gh` を使うコマンドを実行する前に動く（ほかのリポジトリでも同じ）。`python3` を起動できないなど、hookがエラーになると、図と関係ない `gh` のコマンドも止まる。
+
 ## 使い方
 
-このリポジトリでClaude Codeを開き、`/publish-figure <PRまたはIssueの番号>` を実行する。更新時も同じ。
+図を付けるリポジトリでClaude Codeを開き、`/publish-figure:publish-figure <PRまたはIssueの番号>` を実行する。更新時も同じ。送る前にHTMLの中身を確認する。
 
-- [GitHub CLI](https://cli.github.com/)（`gh`）でのログインと、リポジトリへの書き込み権限が必要
-- 手順と図の作り方は [publish-figureスキル](.claude/skills/publish-figure/SKILL.md) にある。ほかのスキルは不要
-- 作ったHTMLは `.figures/` に保存する（Gitの管理対象外）
+- 手順と図の作り方は [publish-figureスキル](plugins/publish-figure/skills/publish-figure/SKILL.md) にある。ほかのスキルは不要
+- 作ったHTMLは `.figures/` に保存する（このリポジトリではGitの管理対象外。ほかのリポジトリで使うときは `.gitignore` に追加する）
 
-手元のHTMLを直接送る場合:
+手元のHTMLを送る場合:
 
 ```sh
-gh workflow run publish-html.yml -f number=<PRまたはIssueの番号> -f html="$(gzip -9c figure.html | base64 | tr -d '\n')"
+python3 plugins/publish-figure/scripts/publish.py <owner/repo> <PRまたはIssueの番号> figure.html
 ```
+
+## 機密情報のチェック
+
+| 段階 | 内容 |
+|---|---|
+| 送信前（`publish.py`） | 問題が見つかったとき、またはチェックできないときは送らない |
+| Claude Codeのhook | `publish.py` を使わず、`gh workflow run` などで直接送るコマンドを止める |
+| アップロード前（Actions） | デフォルトブランチのコードとルールで、もう一度チェックする。問題があれば公開せず、今ある図とリンクを残す |
+
+- トークンやAPIキーは、gitleaksの標準ルールで調べる
+- メールアドレス、電話番号、郵便番号は、[gitleaks.toml](plugins/publish-figure/scripts/gitleaks.toml) のルールで調べる。ルールの追加や除外もこのファイルで行う
+- 氏名は、登録したものだけを調べる。空白、全角・半角、大文字・小文字の違いは区別しない
+- 画像など、中の文字を調べられない埋め込みはエラーにする
+- 見つけた値は表示せず、ルール名と場所だけを表示する
+
+主にうっかり漏らすのを防ぐための仕組みで、次のものは防げない。
+
+- 登録していない氏名や、ルールにない情報。送る前に人が確認する
+- JSで組み立てた文字など、わざと隠したもの
+- ターミナルや、hookで見つけられない書き方での直接送信。公開はActionsで止められても、HTMLはGitHubに届いている
+- 書き込み権限がある人が、チェックを外したworkflowを別のブランチで実行すること
+
+本物のトークンなどを送ったときは、Actionsで止まっても漏れたものとして扱い、すぐに無効化して再発行する。
 
 ## 動き
 
 | タイミング | 処理 |
 |---|---|
-| 作成・更新 | アップロード（期限7日）→ コメントのリンクを差し替え → 古いArtifactを削除 |
+| 作成・更新 | 機密情報をチェック → アップロード（期限7日）→ コメントのリンクを差し替え → 古いArtifactを削除 |
 | クローズ（PRのマージを含む） | そのPR・IssueのArtifactをすべて削除（コメントとリンクはそのまま残す） |
 | 再オープン | 何もしない（必要なら図を送り直す） |
 
