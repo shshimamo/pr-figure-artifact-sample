@@ -15,7 +15,10 @@ from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
 
-GITLEAKS_VERSION = "8.30.1"
+# 使えるgitleaksのバージョン（MIN以上、MAX未満）
+GITLEAKS_MIN = (8, 30, 1)
+GITLEAKS_MAX = (9, 0, 0)
+GITLEAKS_RANGE = "8.30.1以上、9.0.0未満"
 GITLEAKS_CONFIG = Path(__file__).resolve().with_name("gitleaks.toml")
 LEAKS_FOUND = 10  # gitleaksのエラー（1）と区別する
 # gitleaksは、先頭などの文字からPDFやZIPだと判断すると、中身を調べない。
@@ -76,16 +79,22 @@ def run_gitleaks(args, text=""):
                 timeout=60,
             )
     except FileNotFoundError:
-        raise CheckError(f"gitleaks {GITLEAKS_VERSION} がインストールされていない") from None
+        raise CheckError(f"gitleaks（{GITLEAKS_RANGE}）がインストールされていない") from None
     except subprocess.TimeoutExpired:
         raise CheckError("gitleaksが時間内に終わらない") from None
 
 
 def check_gitleaks_version():
     result = run_gitleaks(["version"])
-    version = result.stdout.decode().strip().lstrip("v")
-    if result.returncode != 0 or version != GITLEAKS_VERSION:
-        raise CheckError(f"gitleaks {GITLEAKS_VERSION} が必要")
+    output = result.stdout.decode(errors="replace").strip()
+    # 「8.30.1」か「v8.30.1」の形だけを受け付ける（テスト版などは使わない）
+    match = re.fullmatch(r"v?([0-9]+)\.([0-9]+)\.([0-9]+)", output)
+    if result.returncode != 0 or not match:
+        raise CheckError("gitleaksのバージョンを確認できない")
+    # 8.30.10を8.30.9より新しいと判断できるように、数字で比べる
+    version = tuple(int(n) for n in match.groups())
+    if not GITLEAKS_MIN <= version < GITLEAKS_MAX:
+        raise CheckError(f"gitleaks {GITLEAKS_RANGE}が必要（今は {output}）")
 
 
 def scan(text):
