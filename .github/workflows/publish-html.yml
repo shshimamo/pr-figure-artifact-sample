@@ -20,7 +20,7 @@ on:
 
 permissions:
   actions: write # Artifactの削除
-  contents: read # チェック用のルールの取得
+  contents: read # チェック用のコードとルールの取得
   issues: write # Issueコメント
   pull-requests: write # PRコメント
 
@@ -58,8 +58,8 @@ jobs:
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
           echo "comment_id=$comment_id" >> "$GITHUB_OUTPUT"
 
-      # gitleaks.tomlは、デフォルトブランチのものを使う
-      - name: チェック用のルールを取得
+      # 送信時に別のブランチが指定されても、デフォルトブランチのコードとルールでチェックする
+      - name: チェック用のコードとルールを取得
         if: steps.target.outputs.mode == 'publish'
         uses: actions/checkout@v7
         with:
@@ -86,73 +86,9 @@ jobs:
           jq -r .inputs.html "$GITHUB_EVENT_PATH" | base64 -d | gunzip > "$FILE"
           test -s "$FILE"
 
-      # 変換方法を変えるときは、プラグインのcheck.pyも直す
-      - name: 調べるHTMLを用意
+      - name: 機密情報をチェック
         if: steps.target.outputs.mode == 'publish'
-        shell: python
-        run: |
-          import os, re, sys, unicodedata
-          from html import unescape
-          from html.parser import HTMLParser
-          from pathlib import Path
-
-          # 途中にあっても、前後の文字をつなげるタグ
-          INLINE_TAGS = set("a b code em font i mark s small span strong sub sup tspan u wbr".split())
-          # 中の文字を調べられないタグ
-          EMBED_TAGS = set("audio embed feimage iframe image img object picture video".split())
-
-          class TextExtractor(HTMLParser):
-              parts = []
-              embeds = set()
-
-              def handle_starttag(self, tag, attrs):
-                  if tag in EMBED_TAGS:
-                      self.embeds.add(tag)
-                  self.handle_endtag(tag)
-
-              def handle_endtag(self, tag):
-                  if tag not in INLINE_TAGS:
-                      self.parts.append("\n")
-
-              def handle_data(self, data):
-                  self.parts.append(data)
-
-          # 全角と半角などの違いをそろえ、見えない文字を除く
-          def normalize(text):
-              text = unicodedata.normalize("NFKC", text)
-              return "".join(c for c in text if unicodedata.category(c) != "Cf")
-
-          source = Path(os.environ["FILE"]).read_bytes().decode("utf-8")
-          parser = TextExtractor()
-          parser.feed(source)
-          parser.close()
-          decoded = normalize(unescape(source))  # 「&#64;」を「@」に戻すなど、書き方をそろえたHTML
-          text = normalize("".join(parser.parts))  # タグを除いた文字
-
-          if parser.embeds or re.search(r"data:\s*[a-z]+/", decoded, re.IGNORECASE):
-              sys.exit("::error::画像など、中の文字を調べられない埋め込みがあるため中止")
-
-          scan = Path(os.environ["RUNNER_TEMP"], "scan")
-          scan.mkdir()
-          # gitleaksは、先頭などの文字からPDFやZIPだと判断すると、中身を調べない。
-          # 調べるときだけ先頭に空白を入れ、判断に使う文字の位置をずらす
-          padding = " " * 40_000
-          for name, content in (("source.html", source), ("decoded.html", decoded), ("text.txt", text)):
-              (scan / name).write_bytes((padding + content).encode())
-
-      - name: gitleaksでチェック
-        if: steps.target.outputs.mode == 'publish'
-        run: |
-          report="$RUNNER_TEMP/gitleaks.json"
-          # env -i: GitHubのトークンなどをgitleaksに渡さない
-          if ! env -i PATH="$PATH" gitleaks dir "$RUNNER_TEMP/scan" --config .github/gitleaks.toml \
-            --redact=100 --ignore-gitleaks-allow --max-decode-depth 3 --no-banner --log-level error \
-            --report-format json --report-path "$report"; then
-            # 見つけた値は表示せず、ルール名と場所だけを表示する
-            jq -r '.[] | "- \(.RuleID): \(.File | split("/") | last)の\(.StartLine)行目"' "$report" | sort -u || true
-            echo "::error::機密情報の可能性がある、またはチェックできないため中止"
-            exit 1
-          fi
+        run: python3 plugins/publish-figure/scripts/check.py "$FILE"
 
       - name: アップロード
         id: upload

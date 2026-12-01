@@ -22,7 +22,6 @@ LEAKS_FOUND = 10  # gitleaksのエラー（1）と区別する
 # 調べるときだけ先頭に空白を入れ、判断に使う文字の位置をずらす
 PADDING = " " * 40_000
 
-# 下のタグの一覧やHTMLの変換方法を変えるときは、publish-html.ymlも直す
 # 途中にあっても、前後の文字をつなげるタグ
 INLINE_TAGS = set("a b code em font i mark s small span strong sub sup tspan u wbr".split())
 # 中の文字を調べられないタグ
